@@ -71,25 +71,32 @@ class FolderViewer(QtWidgets.QWidget):
         self.details_panel.setText('') # "<i>Select an item to view details</i>")
         left_layout.addWidget(self.details_panel, stretch=1)
 
-        # Right panel: embedded napari viewer
-        # Create the Napari viewer (hidden initially or visible)
-        self.napari_viewer = Viewer(show=False)  # or show=True depending on your preference
+        # Create stacked layout container for right panel
+        self.right_panel = QtWidgets.QWidget()
+        self.right_layout = QtWidgets.QStackedLayout(self.right_panel)
+
+        # Placeholder widget
+        self.placeholder_widget = QtWidgets.QLabel("🛈 Select a sequence on the left to view 3D image")
+        self.placeholder_widget.setAlignment(QtCore.Qt.AlignCenter)
+        self.placeholder_widget.setStyleSheet("color: gray; font-size: 16px;")
+        self.right_layout.addWidget(self.placeholder_widget)  # index 0
+
+        # Napari viewer widget (will be index 1)
+        self.napari_viewer = Viewer(show=False)
         self.napari_viewer.dims.ndisplay = 3
-
-        # Get the Qt widget for the viewer
         qt_viewer_widget = self.napari_viewer.window.qt_viewer
-        # qt_viewer_widget._welcome_widget.hide()    # hides the welcome message
-        # qt_viewer_widget.updateGeometry()
-        # qt_viewer_widget.repaint()
-
-        # Add it to your layout
+        self.napari_layout = QtWidgets.QVBoxLayout()
         self.napari_container = QtWidgets.QWidget()
-        self.napari_layout = QtWidgets.QVBoxLayout(self.napari_container)
+        self.napari_container.setLayout(self.napari_layout)
         self.napari_layout.setContentsMargins(0, 0, 0, 0)
         self.napari_layout.addWidget(qt_viewer_widget)
+        self.right_layout.addWidget(self.napari_container)
 
-        # Then in your main content layout:
-        content_layout.addWidget(self.napari_container, stretch=4)
+        # Add to main layout
+        content_layout.addWidget(self.right_panel, stretch=4)
+
+        # Set placeholder as the default visible widget
+        self.right_layout.setCurrentWidget(self.placeholder_widget)
 
         # Internal
         self.scanner_thread = None
@@ -214,6 +221,9 @@ class FolderViewer(QtWidgets.QWidget):
 
         html = "<br>".join(details)
         self.details_panel.setHtml(html)
+
+        # Switch to napari viewer in the right panel
+        self.right_layout.setCurrentWidget(self.napari_container)
 
         # Then show 3D image
         self.show_3d_image(dcom, subsequence_number)
