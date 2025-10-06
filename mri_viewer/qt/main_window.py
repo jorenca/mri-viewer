@@ -4,6 +4,7 @@ from napari.viewer import Viewer
 from mri_viewer.dicom.data import extract_dcom_study_date, extract_dcom_acquisition_date, slices_to_volume
 from mri_viewer.dicom.study_loader import is_dcom_relevant
 from mri_viewer.qt.folder_scanner import FolderScanner
+from mri_viewer.qt.scan_progress_dialog import ProgressDialog
 
 
 def calculate_dcom_list_index_score(dcom, subsequence: int) -> float:
@@ -44,9 +45,10 @@ class FolderViewer(QtWidgets.QWidget):
         #self.select_button.clicked.connect(self.select_folder)
         #main_layout.addWidget(self.select_button)
 
-        self.progress_bar = QtWidgets.QProgressBar()
-        self.progress_bar.setVisible(False)
-        main_layout.addWidget(self.progress_bar)
+        # self.progress_bar = QtWidgets.QProgressBar()
+        # self.progress_bar.setVisible(False)
+        # main_layout.addWidget(self.progress_bar)
+        self.progress_dialog = None
 
         # Main content (list + optional image/side panel)
         content_layout = QtWidgets.QHBoxLayout()
@@ -76,6 +78,9 @@ class FolderViewer(QtWidgets.QWidget):
 
         # Get the Qt widget for the viewer
         qt_viewer_widget = self.napari_viewer.window.qt_viewer
+        # qt_viewer_widget._welcome_widget.hide()    # hides the welcome message
+        # qt_viewer_widget.updateGeometry()
+        # qt_viewer_widget.repaint()
 
         # Add it to your layout
         self.napari_container = QtWidgets.QWidget()
@@ -105,8 +110,14 @@ class FolderViewer(QtWidgets.QWidget):
         self.list_widget.clear()
         self.series_keys.clear()
 
-        self.progress_bar.setValue(0)
-        self.progress_bar.setVisible(True)
+        if self.progress_dialog:
+            self.progress_dialog.close()
+            self.progress_dialog = None
+
+        # Create and show progress dialog
+        self.progress_dialog = ProgressDialog(self)
+        self.progress_dialog.progress_bar.setValue(0)
+        self.progress_dialog.show()
 
         if self.scanner_thread and self.scanner_thread.isRunning():
             self.scanner_thread.terminate()
@@ -166,12 +177,17 @@ class FolderViewer(QtWidgets.QWidget):
         return self.list_widget.count()
 
     def update_progress(self, current, total):
-        self.progress_bar.setMaximum(total)
-        self.progress_bar.setValue(current)
+        if self.progress_dialog:
+            self.progress_dialog.progress_bar.setMaximum(total)
+            self.progress_dialog.progress_bar.setValue(current)
 
     def on_scan_finished(self):
-        self.progress_bar.setVisible(False)
-        #self.list_widget.addItem(QtWidgets.QListWidgetItem("(Scan complete)"))
+        # self.progress_bar.setVisible(False)
+        # self.list_widget.addItem(QtWidgets.QListWidgetItem("(Scan complete)"))
+
+        if self.progress_dialog:
+            self.progress_dialog.close()
+        self.progress_dialog = None
 
     def on_item_clicked(self, item: QtWidgets.QListWidgetItem):
         dcom, subsequence_number = item.data(QtCore.Qt.UserRole)
