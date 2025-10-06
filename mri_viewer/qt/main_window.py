@@ -6,17 +6,19 @@ from mri_viewer.dicom.study_loader import is_dcom_relevant
 from mri_viewer.qt.folder_scanner import FolderScanner
 
 
-def calculate_dcom_list_index_score(dcom):
-    return dcom.SeriesNumber + (0 if is_dcom_relevant(dcom) else 1000)
+def calculate_dcom_list_index_score(dcom, subsequence: int) -> float:
+    return dcom.SeriesNumber + (subsequence / 100) + (0 if is_dcom_relevant(dcom) else 1000)
 
 
 class SeriesListItem(QtWidgets.QWidget):
-    def __init__(self, dcom):
+    def __init__(self, dcom, subsequence: int | None = None):
         super().__init__()
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
 
-        title = QtWidgets.QLabel(f"{dcom.SeriesNumber}: {dcom.SeriesDescription}")
+        subseries_label = f' (subsequence {subsequence+1})' if subsequence > 0 else ''
+        full_label = f"{dcom.SeriesNumber}: {dcom.SeriesDescription}{subseries_label}"
+        title = QtWidgets.QLabel(full_label)
         #patient = QtWidgets.QLabel(f"Patient: {dcom.PatientName} - Study: {dcom.StudyDescription}")
 
         if not is_dcom_relevant(dcom):
@@ -70,6 +72,7 @@ class FolderViewer(QtWidgets.QWidget):
         # Right panel: embedded napari viewer
         # Create the Napari viewer (hidden initially or visible)
         self.napari_viewer = Viewer(show=False)  # or show=True depending on your preference
+        self.napari_viewer.dims.ndisplay = 3
 
         # Get the Qt widget for the viewer
         qt_viewer_widget = self.napari_viewer.window.qt_viewer
@@ -115,37 +118,48 @@ class FolderViewer(QtWidgets.QWidget):
         self.scanner_thread.start()
 
     def add_item_sorted(self, dcom):
-        key = (dcom.SeriesNumber, dcom.SeriesDescription)
+
+        if not is_dcom_relevant(dcom):
+            return
+
+        series_dcoms = self.scanner_thread.discovered_series[dcom.SeriesNumber]
+        if 'InStackPositionNumber' not in dcom:
+            print(f'Skipping odd dcom {dcom.InstanceNumber}/{dcom.SeriesDescription}')
+            return
+
+        subsequence_number = len([
+            d2 for d2 in series_dcoms
+            if dcom.InStackPositionNumber == d2.InStackPositionNumber and dcom.InstanceNumber != d2.InstanceNumber
+        ])
+
+        key = f'{dcom.SeriesNumber} {subsequence_number}'
         if key in self.series_keys:
             return
 
         self.series_keys.add(key)
 
-        if not is_dcom_relevant(dcom):
-            return
-
-        widget = SeriesListItem(dcom)
+        widget = SeriesListItem(dcom, subsequence_number)
         list_item = QtWidgets.QListWidgetItem()
         list_item.setSizeHint(widget.sizeHint())
 
         # Store DICOM object in item
-        list_item.setData(QtCore.Qt.UserRole, dcom)
+        list_item.setData(QtCore.Qt.UserRole, (dcom, subsequence_number))
 
-        insert_index = self.find_insert_index(dcom)
+        insert_index = self.find_insert_index(dcom, subsequence_number)
         self.list_widget.insertItem(insert_index, list_item)
         self.list_widget.setItemWidget(list_item, widget)
 
-    def find_insert_index(self, new_dcom):
+    def find_insert_index(self, new_dcom, subsequence_number: int):
         """Find index to insert the new item based on SeriesNumber."""
-        new_dcom_score = calculate_dcom_list_index_score(new_dcom)
+        new_dcom_score = calculate_dcom_list_index_score(new_dcom, subsequence_number)
 
         for i in range(self.list_widget.count()):
             item_widget = self.list_widget.item(i)
             if not item_widget:
                 continue
 
-            existing_dcom = item_widget.data(QtCore.Qt.UserRole)
-            existing_item_score = calculate_dcom_list_index_score(existing_dcom)
+            existing_dcom, existing_subsequence_number = item_widget.data(QtCore.Qt.UserRole)
+            existing_item_score = calculate_dcom_list_index_score(existing_dcom, subsequence_number)
             if new_dcom_score < existing_item_score:
                 return i
 
@@ -160,7 +174,7 @@ class FolderViewer(QtWidgets.QWidget):
         #self.list_widget.addItem(QtWidgets.QListWidgetItem("(Scan complete)"))
 
     def on_item_clicked(self, item: QtWidgets.QListWidgetItem):
-        dcom = item.data(QtCore.Qt.UserRole)
+        dcom, subsequence_number = item.data(QtCore.Qt.UserRole)
         if not dcom:
             return
 
@@ -172,24 +186,25 @@ class FolderViewer(QtWidgets.QWidget):
 
         add("Patient Name", "PatientName")
         #add("Patient ID", "PatientID")
-        details.append(f"<b>Study Date:</b> {extract_dcom_study_date(dcom)}")
-        details.append(f"<b>Aquisition Date:</b> {extract_dcom_acquisition_date(dcom)}")
-        #add("Modality", "Modality")
-        #add("Series Description", "SeriesDescription")
-        #add("Series Number", "SeriesNumber")
+        add("Series Description", "SeriesDescription")
         add("Study Description", "StudyDescription")
+        details.append(f"<b>Study Date:</b> {extract_dcom_study_date(dcom)}")
+        details.append(f"<b>Acquisition Date:</b> {extract_dcom_acquisition_date(dcom)}")
+        #add("Modality", "Modality")
+        #add("Series Number", "SeriesNumber")
         add("Body Part Examined", "BodyPartExamined")
         add("Number of Images", "ImagesInAcquisition")
-        add("Slice Thicknes", "SliceThickness")
+        add("Slice Thickness", "SliceThickness")
 
         html = "<br>".join(details)
         self.details_panel.setHtml(html)
 
         # Then show 3D image
-        self.show_3d_image(dcom)
+        self.show_3d_image(dcom, subsequence_number)
 
-    def show_3d_image(self, dcom):
+    def show_3d_image(self, dcom, subsequence_number: int = 0):
         dcoms = self.scanner_thread.discovered_series[dcom.SeriesNumber]
+
         #print(f'dcoms in series {dcom.SeriesNumber}: {len(dcoms)}')
 
         # Clear existing layers
@@ -203,6 +218,21 @@ class FolderViewer(QtWidgets.QWidget):
             )
         ]
 
+        # In case there are multiple subsequences in this series
+        min_in_stack_positions = min(d.InStackPositionNumber for d in sorted_dcoms)
+        sequence_start_indexes = [
+            i for i, d in enumerate(sorted_dcoms)
+            if d.InStackPositionNumber == min_in_stack_positions
+        ]
+
+        current_sequence_start_index = sequence_start_indexes[subsequence_number]
+        next_sequence_start_index = sequence_start_indexes[subsequence_number+1]\
+            if subsequence_number+1 < len(sequence_start_indexes)\
+            else len(sorted_dcoms)
+
+        # Filter out only the slices from the current subsequence
+        sorted_dcoms = sorted_dcoms[current_sequence_start_index:next_sequence_start_index]
+
         volume, x_spacing, y_spacing, z_spacing = slices_to_volume(sorted_dcoms)
 
         # Add to Napari
@@ -212,6 +242,3 @@ class FolderViewer(QtWidgets.QWidget):
             colormap='gray',
             scale=[z_spacing, y_spacing, x_spacing],
         )
-
-        # Optionally set to 3D display mode
-        self.napari_viewer.dims.ndisplay = 3
