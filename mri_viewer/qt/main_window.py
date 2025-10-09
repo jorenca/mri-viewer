@@ -33,32 +33,11 @@ def compute_rotation_matrix_from_iop(dcm):
 
     # Stack into a 3x3 rotation matrix
     rotation_matrix = np.column_stack((row_cosines, col_cosines, slice_normal))
-    return rotation_matrix
 
-
-def get_centered_rotation_and_translation(volume_shape, spacing, rotation_matrix):
-    """
-    Computes rotation + translation for rotating around the center of the volume.
-
-    Args:
-        volume_shape: (z, y, x) shape of the 3D volume
-        spacing: (z, y, x) spacing (voxel size) from DICOM
-        rotation_matrix: 3x3 numpy array from ImageOrientationPatient
-
-    Returns:
-        translate: translation vector (3,)
-    """
-    # Step 1: Compute the center of the volume in world space
-    center_voxel = (np.array(volume_shape) - 1) / 2
-    center_world = center_voxel * spacing  # voxel index * spacing
-
-    # Step 2: Compute offset caused by rotating around origin
-    rotated_center = rotation_matrix @ center_world
-
-    # Step 3: Compute translation to keep rotated center in place
-    translation = center_world - rotated_center
-
-    return translation
+    rotation_angles_calc = R.from_matrix(rotation_matrix)
+    # 'zyx' means: apply rotation in order X (roll), then Y (pitch), then Z (yaw)
+    rotation_angles = rotation_angles_calc.as_euler('zyx', degrees=True)
+    return rotation_angles
 
 
 def calculate_dcom_list_index_score(dcom, subsequence: int) -> float:
@@ -122,7 +101,18 @@ class FolderViewer(QtWidgets.QWidget):
         self.details_panel = QtWidgets.QTextEdit()
         self.details_panel.setReadOnly(True)
         self.details_panel.setMinimumHeight(100)
-        self.details_panel.setText('') # "<i>Select an item to view details</i>")
+        self.details_panel.setText('')  # "<i>Select an item to view details</i>")
+        self.details_panel.setStyleSheet("""
+        QTextEdit {
+            background: transparent;
+            border: none;
+        }
+        """)
+
+        # Make sure Qt sees the background as transparent
+        self.details_panel.setAttribute(QtCore.Qt.WA_TranslucentBackground, True)
+        self.details_panel.setAutoFillBackground(False)
+
         left_layout.addWidget(self.details_panel, stretch=1)
 
         # Create stacked layout container for right panel
@@ -138,6 +128,8 @@ class FolderViewer(QtWidgets.QWidget):
         # Napari viewer widget (will be index 1)
         self.napari_viewer = Viewer(show=False)
         self.napari_viewer.dims.ndisplay = 3
+        self.napari_viewer.camera.angles = (156, -49, 37)  # default is (0.0, 0.0, 90.0)
+        self.napari_viewer.camera.zoom = 3.0
 
         self.napari_viewer.axes.visible = True
         self.napari_viewer.axes.colored = True         # Color X/Y/Z differently
@@ -200,8 +192,8 @@ class FolderViewer(QtWidgets.QWidget):
 
     def add_item_sorted(self, dcom):
 
-        if not is_dcom_relevant(dcom):
-            return
+        # if not is_dcom_relevant(dcom):
+        #     return
 
         series_dcoms = self.scanner_thread.discovered_series.get(dcom.SeriesNumber)
         if 'InStackPositionNumber' not in dcom:
@@ -299,32 +291,32 @@ class FolderViewer(QtWidgets.QWidget):
         self.displayed_dcom_sequence = sorted_dcoms
 
         volume, x_spacing, y_spacing, z_spacing = slices_to_volume(sorted_dcoms)
-        spacing_scale = [z_spacing, y_spacing, x_spacing]
+        spacing_scale = np.array([z_spacing, y_spacing, x_spacing])
 
-        rotation_matrix = compute_rotation_matrix_from_iop(dcom)
+        rotation_angles = compute_rotation_matrix_from_iop(dcom)
 
         # Convert to Euler angles in degrees
-        rotation_angles_calc = R.from_matrix(rotation_matrix)
-        # 'zyx' means: apply rotation in order X (roll), then Y (pitch), then Z (yaw)
-        rotation_angles = rotation_angles_calc.as_euler('zyx', degrees=True)
-
-        translate = get_centered_rotation_and_translation(volume.shape, spacing_scale, rotation_matrix)
 
         # Add to Napari
         # Clear existing layers
         self.napari_viewer.layers.clear()
 
         camera = self.napari_viewer.camera
-        saved_camera_state = np.array(camera.angles)
+        saved_camera_state = {
+            'angles': camera.angles,
+            'zoom': camera.zoom
+        }
+        napari_rotate = -rotation_angles[::-1]
+
         self.napari_viewer.add_image(
             volume,
             name=f'Series {dcom.SeriesNumber}',
             colormap='gray',
-            scale=spacing_scale,
-            rotate=-rotation_angles[::-1],  # yaw, pitch, roll
-            translate=translate
+            scale=spacing_scale * 0.8,  # Scale down to give axes a bit of space
+            rotate=napari_rotate,  # yaw, pitch, roll
         )
         # Restore previous camera state
 
-        camera.angles = saved_camera_state
+        camera.angles = saved_camera_state['angles']
+        camera.zoom = saved_camera_state['zoom']
 
