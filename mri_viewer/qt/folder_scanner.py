@@ -36,19 +36,18 @@ class DiscoveredSeries:
         if 'InStackPositionNumber' not in sorted_dcoms[0]:
             return sorted_dcoms
 
-        min_in_stack_positions = min(d.InStackPositionNumber for d in sorted_dcoms)
-        sequence_start_indexes = [
-            i for i, d in enumerate(sorted_dcoms)
-            if d.InStackPositionNumber == min_in_stack_positions
-        ]
+        stack_position_counts = dict()
+        result = list()
 
-        current_sequence_start_index = sequence_start_indexes[subsequence]
-        next_sequence_start_index = sequence_start_indexes[subsequence+1] \
-            if subsequence+1 < len(sequence_start_indexes) \
-            else len(sorted_dcoms)
+        for dcom in sorted_dcoms:
+            stack_pos = dcom.InStackPositionNumber
+            counts_sofar = stack_position_counts.get(stack_pos, 0)
+            if counts_sofar == subsequence:
+                result.append(dcom)
 
-        # Filter out only the slices from the current subsequence
-        return sorted_dcoms[current_sequence_start_index:next_sequence_start_index]
+            stack_position_counts[stack_pos] = counts_sofar + 1
+
+        return result
 
 
 class FolderScanner(QtCore.QThread):
