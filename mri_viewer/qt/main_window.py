@@ -1,10 +1,64 @@
 from qtpy import QtWidgets, QtGui, QtCore
 from napari.viewer import Viewer
+import numpy as np
 
 from mri_viewer.dicom.data import extract_dcom_study_date, extract_dcom_acquisition_date, slices_to_volume
 from mri_viewer.dicom.study_loader import is_dcom_relevant
-from mri_viewer.qt.folder_scanner import FolderScanner
+from mri_viewer.qt.folder_scanner import FolderScanner, DiscoveredSeries
 from mri_viewer.qt.scan_progress_dialog import ProgressDialog
+
+
+from scipy.spatial.transform import Rotation as R
+
+
+def compute_rotation_matrix_from_iop(dcm):
+    """
+    Compute a rotation matrix from DICOM ImageOrientationPatient (IOP).
+
+    Parameters:
+    - image_orientation_patient: List or array of 6 floats from dcm.ImageOrientationPatient
+
+    Returns:
+    - A 3x3 numpy rotation matrix suitable for use with napari's 'rotate' parameter.
+    """
+    image_orientation_patient = dcm.ImageOrientationPatient
+
+    # First 3 values: direction cosines of image rows (X)
+    # Next 3 values: direction cosines of image columns (Y)
+    row_cosines = np.array(image_orientation_patient[:3])
+    col_cosines = np.array(image_orientation_patient[3:])
+
+    # Compute the normal vector to the image plane (Z axis)
+    slice_normal = np.cross(row_cosines, col_cosines)
+
+    # Stack into a 3x3 rotation matrix
+    rotation_matrix = np.column_stack((row_cosines, col_cosines, slice_normal))
+    return rotation_matrix
+
+
+def get_centered_rotation_and_translation(volume_shape, spacing, rotation_matrix):
+    """
+    Computes rotation + translation for rotating around the center of the volume.
+
+    Args:
+        volume_shape: (z, y, x) shape of the 3D volume
+        spacing: (z, y, x) spacing (voxel size) from DICOM
+        rotation_matrix: 3x3 numpy array from ImageOrientationPatient
+
+    Returns:
+        translate: translation vector (3,)
+    """
+    # Step 1: Compute the center of the volume in world space
+    center_voxel = (np.array(volume_shape) - 1) / 2
+    center_world = center_voxel * spacing  # voxel index * spacing
+
+    # Step 2: Compute offset caused by rotating around origin
+    rotated_center = rotation_matrix @ center_world
+
+    # Step 3: Compute translation to keep rotated center in place
+    translation = center_world - rotated_center
+
+    return translation
 
 
 def calculate_dcom_list_index_score(dcom, subsequence: int) -> float:
@@ -84,6 +138,13 @@ class FolderViewer(QtWidgets.QWidget):
         # Napari viewer widget (will be index 1)
         self.napari_viewer = Viewer(show=False)
         self.napari_viewer.dims.ndisplay = 3
+
+        self.napari_viewer.axes.visible = True
+        self.napari_viewer.axes.colored = True         # Color X/Y/Z differently
+        self.napari_viewer.axes.labels = True          # Show "X", "Y", "Z"
+        self.napari_viewer.axes.dashed = False         # Use solid lines
+        self.napari_viewer.axes.arrows = True          # Show arrows (napari 0.4.18+)
+
         qt_viewer_widget = self.napari_viewer.window.qt_viewer
         self.napari_layout = QtWidgets.QVBoxLayout()
         self.napari_container = QtWidgets.QWidget()
@@ -101,6 +162,8 @@ class FolderViewer(QtWidgets.QWidget):
         # Internal
         self.scanner_thread = None
         self.series_keys = set()
+        self.discovered_series: DiscoveredSeries = DiscoveredSeries()
+        self.displayed_dcom_sequence: list | None = None
 
     def select_folder(self, folder=None):
         if not folder:
@@ -140,7 +203,7 @@ class FolderViewer(QtWidgets.QWidget):
         if not is_dcom_relevant(dcom):
             return
 
-        series_dcoms = self.scanner_thread.discovered_series[dcom.SeriesNumber]
+        series_dcoms = self.scanner_thread.discovered_series.get(dcom.SeriesNumber)
         if 'InStackPositionNumber' not in dcom:
             print(f'Skipping odd dcom {dcom.InstanceNumber}/{dcom.SeriesDescription}')
             return
@@ -192,6 +255,8 @@ class FolderViewer(QtWidgets.QWidget):
         # self.progress_bar.setVisible(False)
         # self.list_widget.addItem(QtWidgets.QListWidgetItem("(Scan complete)"))
 
+        self.discovered_series = self.scanner_thread.discovered_series
+
         if self.progress_dialog:
             self.progress_dialog.close()
         self.progress_dialog = None
@@ -229,42 +294,37 @@ class FolderViewer(QtWidgets.QWidget):
         self.show_3d_image(dcom, subsequence_number)
 
     def show_3d_image(self, dcom, subsequence_number: int = 0):
-        dcoms = self.scanner_thread.discovered_series[dcom.SeriesNumber]
 
-        #print(f'dcoms in series {dcom.SeriesNumber}: {len(dcoms)}')
+        sorted_dcoms = self.discovered_series.get_ordered(dcom.SeriesNumber, subsequence_number)
+        self.displayed_dcom_sequence = sorted_dcoms
 
+        volume, x_spacing, y_spacing, z_spacing = slices_to_volume(sorted_dcoms)
+        spacing_scale = [z_spacing, y_spacing, x_spacing]
+
+        rotation_matrix = compute_rotation_matrix_from_iop(dcom)
+
+        # Convert to Euler angles in degrees
+        rotation_angles_calc = R.from_matrix(rotation_matrix)
+        # 'zyx' means: apply rotation in order X (roll), then Y (pitch), then Z (yaw)
+        rotation_angles = rotation_angles_calc.as_euler('zyx', degrees=True)
+
+        translate = get_centered_rotation_and_translation(volume.shape, spacing_scale, rotation_matrix)
+
+        # Add to Napari
         # Clear existing layers
         self.napari_viewer.layers.clear()
 
-        sorted_dcoms = [
-            d for _, d
-            in sorted(
-                [(d.InstanceNumber, d) for d in dcoms],
-                key=lambda x: x[0]
-            )
-        ]
-
-        # In case there are multiple subsequences in this series
-        min_in_stack_positions = min(d.InStackPositionNumber for d in sorted_dcoms)
-        sequence_start_indexes = [
-            i for i, d in enumerate(sorted_dcoms)
-            if d.InStackPositionNumber == min_in_stack_positions
-        ]
-
-        current_sequence_start_index = sequence_start_indexes[subsequence_number]
-        next_sequence_start_index = sequence_start_indexes[subsequence_number+1]\
-            if subsequence_number+1 < len(sequence_start_indexes)\
-            else len(sorted_dcoms)
-
-        # Filter out only the slices from the current subsequence
-        sorted_dcoms = sorted_dcoms[current_sequence_start_index:next_sequence_start_index]
-
-        volume, x_spacing, y_spacing, z_spacing = slices_to_volume(sorted_dcoms)
-
-        # Add to Napari
+        camera = self.napari_viewer.camera
+        saved_camera_state = np.array(camera.angles)
         self.napari_viewer.add_image(
             volume,
             name=f'Series {dcom.SeriesNumber}',
             colormap='gray',
-            scale=[z_spacing, y_spacing, x_spacing],
+            scale=spacing_scale,
+            rotate=-rotation_angles[::-1],  # yaw, pitch, roll
+            translate=translate
         )
+        # Restore previous camera state
+
+        camera.angles = saved_camera_state
+
