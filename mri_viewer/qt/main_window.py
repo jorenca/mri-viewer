@@ -1,43 +1,13 @@
+import time
+
 from qtpy import QtWidgets, QtGui, QtCore
 from napari.viewer import Viewer
-import numpy as np
 
 from mri_viewer.dicom.data import extract_dcom_study_date, extract_dcom_acquisition_date, slices_to_volume
 from mri_viewer.dicom.study_loader import is_dcom_relevant
 from mri_viewer.qt.folder_scanner import FolderScanner, DiscoveredSeries
 from mri_viewer.qt.scan_progress_dialog import ProgressDialog
-
-
-from scipy.spatial.transform import Rotation as R
-
-
-def compute_rotation_matrix_from_iop(dcm):
-    """
-    Compute a rotation matrix from DICOM ImageOrientationPatient (IOP).
-
-    Parameters:
-    - image_orientation_patient: List or array of 6 floats from dcm.ImageOrientationPatient
-
-    Returns:
-    - A 3x3 numpy rotation matrix suitable for use with napari's 'rotate' parameter.
-    """
-    image_orientation_patient = dcm.ImageOrientationPatient
-
-    # First 3 values: direction cosines of image rows (X)
-    # Next 3 values: direction cosines of image columns (Y)
-    row_cosines = np.array(image_orientation_patient[:3])
-    col_cosines = np.array(image_orientation_patient[3:])
-
-    # Compute the normal vector to the image plane (Z axis)
-    slice_normal = np.cross(row_cosines, col_cosines)
-
-    # Stack into a 3x3 rotation matrix
-    rotation_matrix = np.column_stack((row_cosines, col_cosines, slice_normal))
-
-    rotation_angles_calc = R.from_matrix(rotation_matrix)
-    # 'zyx' means: apply rotation in order X (roll), then Y (pitch), then Z (yaw)
-    rotation_angles = rotation_angles_calc.as_euler('zyx', degrees=True)
-    return rotation_angles
+from mri_viewer.qt.volume_cache import VolumeCache
 
 
 def calculate_dcom_list_index_score(dcom, subsequence: int) -> float:
@@ -53,11 +23,11 @@ class SeriesListItem(QtWidgets.QWidget):
         subseries_label = f' (subsequence {subsequence+1})' if subsequence > 0 else ''
         full_label = f"{dcom.SeriesNumber}: {dcom.SeriesDescription}{subseries_label}"
         title = QtWidgets.QLabel(full_label)
-        #patient = QtWidgets.QLabel(f"Patient: {dcom.PatientName} - Study: {dcom.StudyDescription}")
+        # patient = QtWidgets.QLabel(f"Patient: {dcom.PatientName} - Study: {dcom.StudyDescription}")
 
         if not is_dcom_relevant(dcom):
             title.setStyleSheet("color: gray;")
-            #patient.setStyleSheet("color: gray;")
+            # patient.setStyleSheet("color: gray;")
 
         layout.addWidget(title)
         #layout.addWidget(patient)
@@ -74,13 +44,10 @@ class FolderViewer(QtWidgets.QWidget):
         main_layout = QtWidgets.QVBoxLayout(self)
 
         # Top: Controls
-        #self.select_button = QtWidgets.QPushButton("Select Folder")
-        #self.select_button.clicked.connect(self.select_folder)
-        #main_layout.addWidget(self.select_button)
+        # self.select_button = QtWidgets.QPushButton("Select Folder")
+        # self.select_button.clicked.connect(self.select_folder)
+        # main_layout.addWidget(self.select_button)
 
-        # self.progress_bar = QtWidgets.QProgressBar()
-        # self.progress_bar.setVisible(False)
-        # main_layout.addWidget(self.progress_bar)
         self.progress_dialog = None
 
         # Main content (list + optional image/side panel)
@@ -125,6 +92,27 @@ class FolderViewer(QtWidgets.QWidget):
         self.placeholder_widget.setStyleSheet("color: gray; font-size: 16px;")
         self.right_layout.addWidget(self.placeholder_widget)  # index 0
 
+        # 1. Loading widget
+        self.loading_widget = QtWidgets.QWidget()
+        loading_layout = QtWidgets.QVBoxLayout(self.loading_widget)
+        loading_layout.setAlignment(QtCore.Qt.AlignCenter)
+
+        loading_label = QtWidgets.QLabel("⏳ Loading sequence...")
+        loading_label.setStyleSheet("color: gray; font-size: 16px;")
+        loading_label.setAlignment(QtCore.Qt.AlignCenter)
+
+        # Optional: endless progress bar
+        spinner = QtWidgets.QProgressBar()
+        spinner.setRange(0, 0)  # Infinite (busy) progress bar
+        spinner.setFixedWidth(200)
+
+        loading_layout.addWidget(loading_label)
+        loading_layout.addSpacing(10)
+        loading_layout.addWidget(spinner)
+
+        # Add to stacked layout
+        self.right_layout.addWidget(self.loading_widget)  # index 2
+
         # Napari viewer widget (will be index 1)
         self.napari_viewer = Viewer(show=False)
         self.napari_viewer.dims.ndisplay = 3
@@ -155,7 +143,8 @@ class FolderViewer(QtWidgets.QWidget):
         self.scanner_thread = None
         self.series_keys = set()
         self.discovered_series: DiscoveredSeries = DiscoveredSeries()
-        self.displayed_dcom_sequence: list | None = None
+
+        self.volume_cache = VolumeCache(on_error=self.on_volume_load_error)
 
     def select_folder(self, folder=None):
         if not folder:
@@ -197,7 +186,7 @@ class FolderViewer(QtWidgets.QWidget):
 
         series_dcoms = self.scanner_thread.discovered_series.get(dcom.SeriesNumber)
         if 'InStackPositionNumber' not in dcom:
-            print(f'Skipping odd dcom {dcom.InstanceNumber}/{dcom.SeriesDescription}')
+            # print(f'Skipping odd dcom {dcom.InstanceNumber}/{dcom.SeriesDescription}')
             return
 
         subsequence_number = len([
@@ -244,7 +233,6 @@ class FolderViewer(QtWidgets.QWidget):
             self.progress_dialog.progress_bar.setValue(current)
 
     def on_scan_finished(self):
-        # self.progress_bar.setVisible(False)
         # self.list_widget.addItem(QtWidgets.QListWidgetItem("(Scan complete)"))
 
         self.discovered_series = self.scanner_thread.discovered_series
@@ -254,6 +242,10 @@ class FolderViewer(QtWidgets.QWidget):
         self.progress_dialog = None
 
     def on_item_clicked(self, item: QtWidgets.QListWidgetItem):
+
+        self.right_layout.setCurrentWidget(self.loading_widget)
+        QtWidgets.QApplication.processEvents()  # Ensure UI updates immediately
+
         dcom, subsequence_number = item.data(QtCore.Qt.UserRole)
         if not dcom:
             return
@@ -271,7 +263,6 @@ class FolderViewer(QtWidgets.QWidget):
         details.append(f"<b>Study Date:</b> {extract_dcom_study_date(dcom)}")
         details.append(f"<b>Acquisition Date:</b> {extract_dcom_acquisition_date(dcom)}")
         #add("Modality", "Modality")
-        #add("Series Number", "SeriesNumber")
         add("Body Part Examined", "BodyPartExamined")
         add("Number of Images", "ImagesInAcquisition")
         add("Slice Thickness", "SliceThickness")
@@ -279,25 +270,15 @@ class FolderViewer(QtWidgets.QWidget):
         html = "<br>".join(details)
         self.details_panel.setHtml(html)
 
-        # Switch to napari viewer in the right panel
-        self.right_layout.setCurrentWidget(self.napari_container)
-
-        # Then show 3D image
-        self.show_3d_image(dcom, subsequence_number)
-
-    def show_3d_image(self, dcom, subsequence_number: int = 0):
-
         sorted_dcoms = self.discovered_series.get_ordered(dcom.SeriesNumber, subsequence_number)
-        self.displayed_dcom_sequence = sorted_dcoms
 
-        volume, x_spacing, y_spacing, z_spacing = slices_to_volume(sorted_dcoms)
-        spacing_scale = np.array([z_spacing, y_spacing, x_spacing])
+        self.volume_cache.get_volume(
+            sorted_dcoms,
+            subsequence_number,
+            self.display_volume
+        )
 
-        rotation_angles = compute_rotation_matrix_from_iop(dcom)
-
-        # Convert to Euler angles in degrees
-
-        # Add to Napari
+    def display_volume(self, volume, rotation_angles, spacing_scale):
         # Clear existing layers
         self.napari_viewer.layers.clear()
 
@@ -310,13 +291,17 @@ class FolderViewer(QtWidgets.QWidget):
 
         self.napari_viewer.add_image(
             volume,
-            name=f'Series {dcom.SeriesNumber}',
             colormap='gray',
             scale=spacing_scale * 0.8,  # Scale down to give axes a bit of space
             rotate=napari_rotate,  # yaw, pitch, roll
         )
-        # Restore previous camera state
 
+        # Restore previous camera state
         camera.angles = saved_camera_state['angles']
         camera.zoom = saved_camera_state['zoom']
 
+        self.right_layout.setCurrentWidget(self.napari_container)
+
+    def on_volume_load_error(self, message):
+        QtWidgets.QMessageBox.critical(self, "Volume Load Error", message)
+        self.right_layout.setCurrentWidget(self.placeholder_widget)

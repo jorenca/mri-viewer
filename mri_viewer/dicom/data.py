@@ -4,6 +4,7 @@ import math
 import numpy as np
 from scipy import stats as st
 from pydicom.dataset import FileDataset
+from scipy.spatial.transform import Rotation as R
 
 
 def extract_dcom_study_date(dcom):
@@ -71,3 +72,31 @@ def slices_to_volume(ordered_dcoms: list[FileDataset]) -> tuple[np.ndarray, floa
 
     return volume, x_spacing, y_spacing, z_spacing
 
+
+def compute_rotation_matrix_from_iop(dcm):
+    """
+    Compute a rotation matrix from DICOM ImageOrientationPatient (IOP).
+
+    Parameters:
+    - image_orientation_patient: List or array of 6 floats from dcm.ImageOrientationPatient
+
+    Returns:
+    - A 3x3 numpy rotation matrix suitable for use with napari's 'rotate' parameter.
+    """
+    image_orientation_patient = dcm.ImageOrientationPatient
+
+    # First 3 values: direction cosines of image rows (X)
+    # Next 3 values: direction cosines of image columns (Y)
+    row_cosines = np.array(image_orientation_patient[:3])
+    col_cosines = np.array(image_orientation_patient[3:])
+
+    # Compute the normal vector to the image plane (Z axis)
+    slice_normal = np.cross(row_cosines, col_cosines)
+
+    # Stack into a 3x3 rotation matrix
+    rotation_matrix = np.column_stack((row_cosines, col_cosines, slice_normal))
+
+    rotation_angles_calc = R.from_matrix(rotation_matrix)
+    # 'zyx' means: apply rotation in order X (roll), then Y (pitch), then Z (yaw)
+    rotation_angles = rotation_angles_calc.as_euler('zyx', degrees=True)
+    return rotation_angles
