@@ -7,7 +7,8 @@ mri-3d-viewer-portable/python*
 .idea
 
 
-
+# Jupyter Notebook
+**/.ipynb_checkpoints/**
 
 
 # Byte-compiled / optimized / DLL files
@@ -87,8 +88,6 @@ docs/_build/
 .pybuilder/
 target/
 
-# Jupyter Notebook
-.ipynb_checkpoints
 
 # IPython
 profile_default/
