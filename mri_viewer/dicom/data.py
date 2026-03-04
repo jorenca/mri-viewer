@@ -7,14 +7,22 @@ from pydicom.dataset import FileDataset
 from scipy.spatial.transform import Rotation as R
 
 
-def extract_dcom_study_date(dcom):
-    dcom_datetime = f'{dcom.StudyDate} {dcom.StudyTime}'
-    return datetime.strptime(dcom_datetime, "%Y%m%d %H%M%S")
+def extract_dcom_datetime(dcom_datetime: str) -> datetime:
+    try:
+        return datetime.strptime(dcom_datetime, "%Y%m%d %H%M%S.%f")
+    except ValueError:
+        return datetime.strptime(dcom_datetime, "%Y%m%d %H%M%S")
 
 
-def extract_dcom_acquisition_date(dcom):
-    dcom_datetime = f'{dcom.AcquisitionDate} {dcom.AcquisitionTime}'
-    return datetime.strptime(dcom_datetime, "%Y%m%d %H%M%S")
+def extract_dcom_study_date(dcom) -> datetime:
+    return extract_dcom_datetime(f"{dcom.StudyDate} {dcom.StudyTime}")
+
+
+def extract_dcom_acquisition_date(dcom) -> datetime | None:
+    if 'AcquisitionDate' not in dcom:
+        return None
+
+    return extract_dcom_datetime(f'{dcom.AcquisitionDate} {dcom.AcquisitionTime}')
 
 
 def global_normalize_pixel_data(image_sequence):

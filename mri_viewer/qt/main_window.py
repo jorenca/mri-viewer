@@ -185,11 +185,8 @@ class FolderViewer(QtWidgets.QWidget):
         #     return
 
         series_dcoms = self.scanner_thread.discovered_series.get(dcom.SeriesNumber)
-        if 'InStackPositionNumber' not in dcom:
-            # print(f'Skipping odd dcom {dcom.InstanceNumber}/{dcom.SeriesDescription}')
-            return
 
-        subsequence_number = len([
+        subsequence_number = 0 if 'InStackPositionNumber' not in dcom else len([
             d2 for d2 in series_dcoms
             if dcom.InStackPositionNumber == d2.InStackPositionNumber and dcom.InstanceNumber != d2.InstanceNumber
         ])

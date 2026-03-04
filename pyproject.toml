@@ -6,12 +6,15 @@ authors = [
     {name = "jorenca",email = "mailnamefrustration@gmail.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.13, <4.0"
 dependencies = [
     "pydicom >=3.0.1",
     "numpy >=2.3.3",
     "scikit-image >=0.25.2",
     "napari[all]",
+    "pylibjpeg (>=2.1.0,<3.0.0)",  # For napari jpeg support
+    "python-gdcm (>=3.0.0)",  # For napari jpeg support
+    "pylibjpeg-libjpeg (>=2.3.0,<3.0.0)",  # For napari jpeg support
 ]
 
 [tool.poetry]
