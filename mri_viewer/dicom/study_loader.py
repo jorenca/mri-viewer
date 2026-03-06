@@ -1,7 +1,12 @@
 from pathlib import Path
+import logging
 
 import pydicom
 from pydicom.dataset import FileDataset
+
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 
 def load_dicom_files(directory: str):
@@ -26,12 +31,12 @@ def is_dcom_relevant(dcom: FileDataset) -> bool:
 def get_relevant_dicom_files(directory: str):
     """Get DICOM files from relevant subdirectories and check for Gd-enhanced lesions."""
     all_dcom_files = list(load_dicom_files(directory))
-    print(f'Found {len(all_dcom_files)} potential DCOM files in {directory}')
+    logger.info(f'Found {len(all_dcom_files)} potential DCOM files in {directory}')
 
     processed_files_count = 0
 
     for dicom_path in all_dcom_files:
-        #print(f'Processing DCOM at {dicom_path}')
+        # logger.debug(f'Processing DCOM at {dicom_path}')
 
         dcm = pydicom.dcmread(dicom_path)
 

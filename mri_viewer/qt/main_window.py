@@ -1,13 +1,16 @@
-import time
+import logging
 
 from qtpy import QtWidgets, QtGui, QtCore
-from napari.viewer import Viewer
 
-from mri_viewer.dicom.data import extract_dcom_study_date, extract_dcom_acquisition_date, slices_to_volume
+from mri_viewer.dicom.data import extract_dcom_study_date, extract_dcom_acquisition_date
 from mri_viewer.dicom.study_loader import is_dcom_relevant
 from mri_viewer.qt.folder_scanner import FolderScanner, DiscoveredSeries
 from mri_viewer.qt.scan_progress_dialog import ProgressDialog
 from mri_viewer.qt.volume_cache import VolumeCache
+from mri_viewer.qt.menu_bar import menu_bar_widget
+
+
+logger = logging.getLogger(__name__)
 
 
 def calculate_dcom_list_index_score(dcom, subsequence: int) -> float:
@@ -23,25 +26,35 @@ class SeriesListItem(QtWidgets.QWidget):
         subseries_label = f' (subsequence {subsequence+1})' if subsequence > 0 else ''
         full_label = f"{dcom.SeriesNumber}: {dcom.SeriesDescription}{subseries_label}"
         title = QtWidgets.QLabel(full_label)
-        # patient = QtWidgets.QLabel(f"Patient: {dcom.PatientName} - Study: {dcom.StudyDescription}")
 
         if not is_dcom_relevant(dcom):
             title.setStyleSheet("color: gray;")
-            # patient.setStyleSheet("color: gray;")
 
         layout.addWidget(title)
-        #layout.addWidget(patient)
+        logger.info('Added [%s] to list of viewable series', full_label)
 
 
-class FolderViewer(QtWidgets.QWidget):
+class FolderViewer(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
 
         self.setWindowTitle("MRI 3D Viewer")
         self.setGeometry(100, 100, 1200, 800)
 
+        menu_bar_widget(self)
+
+        status_label = QtWidgets.QLabel("For personal and educational use only.")
+        status_label.setStyleSheet("color: red;")
+        self.setStatusBar(QtWidgets.QStatusBar())
+        self.statusBar().addPermanentWidget(status_label)
+
         # Main layout
-        main_layout = QtWidgets.QVBoxLayout(self)
+        central_widget = QtWidgets.QWidget()
+        self.setCentralWidget(central_widget)
+
+        main_layout = QtWidgets.QVBoxLayout(central_widget)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
         # Top: Controls
         # self.select_button = QtWidgets.QPushButton("Select Folder")
@@ -113,6 +126,9 @@ class FolderViewer(QtWidgets.QWidget):
         # Add to stacked layout
         self.right_layout.addWidget(self.loading_widget)  # index 2
 
+        # Import happens here for lazy initialization
+        from napari.viewer import Viewer
+
         # Napari viewer widget (will be index 1)
         self.napari_viewer = Viewer(show=False)
         self.napari_viewer.dims.ndisplay = 3
@@ -154,7 +170,7 @@ class FolderViewer(QtWidgets.QWidget):
             )
 
         if folder:
-            print(f'Selected folder: {folder}')
+            logger.info(f'Selected folder: {folder}')
             self.populate_folder_contents(folder)
 
     def populate_folder_contents(self, folder_path):
@@ -188,7 +204,10 @@ class FolderViewer(QtWidgets.QWidget):
 
         subsequence_number = 0 if 'InStackPositionNumber' not in dcom else len([
             d2 for d2 in series_dcoms
-            if dcom.InStackPositionNumber == d2.InStackPositionNumber and dcom.InstanceNumber != d2.InstanceNumber
+            if (
+                dcom.InStackPositionNumber == d2.InStackPositionNumber
+                and dcom.InstanceNumber != d2.InstanceNumber
+            )
         ])
 
         key = f'{dcom.SeriesNumber} {subsequence_number}'
@@ -218,7 +237,7 @@ class FolderViewer(QtWidgets.QWidget):
                 continue
 
             existing_dcom, existing_subsequence_number = item_widget.data(QtCore.Qt.UserRole)
-            existing_item_score = calculate_dcom_list_index_score(existing_dcom, subsequence_number)
+            existing_item_score = calculate_dcom_list_index_score(existing_dcom, existing_subsequence_number)
             if new_dcom_score < existing_item_score:
                 return i
 
