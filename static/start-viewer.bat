@@ -1,7 +1,7 @@
 @echo off
 
 REM Set the path to the Python executable in the subdirectory
-set PYTHON_PATH=%~dp0python3.13.5\python.exe
+set PYTHON_PATH=%~dp0bundled-venv\Scripts\python.exe
 
 REM Check if the Python executable exists
 if not exist "%PYTHON_PATH%" (

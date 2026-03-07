@@ -1,8 +1,7 @@
 *.zip
 *.gz
 
-mri-3d-viewer-portable/DICOM
-mri-3d-viewer-portable/python*
+mri-3d-viewer-portable/*
 
 .idea
 
