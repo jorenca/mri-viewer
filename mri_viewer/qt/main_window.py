@@ -8,6 +8,7 @@ from mri_viewer.qt.folder_scanner import FolderScanner, DiscoveredSeries
 from mri_viewer.qt.scan_progress_dialog import ProgressDialog
 from mri_viewer.qt.volume_cache import VolumeCache
 from mri_viewer.qt.menu_bar import menu_bar_widget
+from mri_viewer.qt.status_bar import status_bar_widget
 
 
 logger = logging.getLogger(__name__)
@@ -43,10 +44,8 @@ class FolderViewer(QtWidgets.QMainWindow):
 
         menu_bar_widget(self)
 
-        status_label = QtWidgets.QLabel("For personal and educational use only.")
-        status_label.setStyleSheet("color: red;")
         self.setStatusBar(QtWidgets.QStatusBar())
-        self.statusBar().addPermanentWidget(status_label)
+        status_bar_widget(self.statusBar())
 
         # Main layout
         central_widget = QtWidgets.QWidget()

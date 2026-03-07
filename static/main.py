@@ -2,39 +2,36 @@ import sys
 
 from qtpy import QtWidgets, QtGui, QtCore
 
+MAX_SPLASH_WINDOW_WIDTH = 600
+MAX_SPLASH_WINDOW_HEIGHT = 400
 
 if __name__ == "__main__":
 
     app = QtWidgets.QApplication(sys.argv)
 
-    # Create splash
-    pixmap = QtGui.QPixmap(400, 300)
-    pixmap.fill(QtGui.QColor("black"))
+    pixmap = QtGui.QPixmap("splash.png")
+    pixmap = pixmap.scaled(
+        MAX_SPLASH_WINDOW_WIDTH,
+        MAX_SPLASH_WINDOW_HEIGHT,
+        QtCore.Qt.KeepAspectRatio,
+        QtCore.Qt.SmoothTransformation
+    )
 
-    # pixmap = QtGui.QPixmap("splash.png")
     splash = QtWidgets.QSplashScreen(
         pixmap,
         QtCore.Qt.WindowStaysOnTopHint | QtCore.Qt.FramelessWindowHint
     )
-    splash.setStyleSheet("color: white; font-size: 18px;")
+    splash.setStyleSheet("color: white; font-size: 16px;")
 
     splash.show()
-    splash.showMessage("Starting MRI Viewer...",
-                       QtCore.Qt.AlignBottom | QtCore.Qt.AlignCenter,
-                       QtCore.Qt.white)
 
-    app.processEvents()
-
-
-    # ---- heavy imports AFTER splash appears ----
     splash.showMessage("Loading modules...", QtCore.Qt.AlignBottom | QtCore.Qt.AlignCenter, QtCore.Qt.white)
     app.processEvents()
 
-
+    # ---- heavy imports AFTER splash appears ----
     from mri_viewer.qt.main_window import FolderViewer
 
-
-    splash.showMessage("Initializing viewer...", QtCore.Qt.AlignBottom | QtCore.Qt.AlignCenter, QtCore.Qt.white)
+    splash.showMessage("Initializing window...", QtCore.Qt.AlignBottom | QtCore.Qt.AlignCenter, QtCore.Qt.white)
     app.processEvents()
 
     viewer = FolderViewer()
@@ -48,7 +45,5 @@ if __name__ == "__main__":
     viewer.raise_()
     viewer.activateWindow()
     viewer.setFocus()
-
-    # viewer.select_folder()
 
     sys.exit(app.exec_())

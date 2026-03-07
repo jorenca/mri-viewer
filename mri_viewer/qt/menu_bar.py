@@ -1,30 +1,26 @@
-import webbrowser
-
 from qtpy import QtWidgets
 
 #from mri_viewer.qt.main_window import FolderViewer
-
-
-FEEDBACK_LINK = "https://docs.google.com/forms/d/e/1FAIpQLSdTjxnOVvt1tqdYoolY0kce4I1_mSoO0NyVtMlPIWmnFr9Wtg/viewform?usp=dialog"
+from mri_viewer.qt.help import open_feedback_window, open_contact_us_window
+from mri_viewer.qt.about_window import open_about_dialog
 
 
 def make_help_menu(parent, menubar):
 
     help_menu = menubar.addMenu("Help")
 
-    # Share feedback action
+    contact_us_action = QtWidgets.QAction("Contact us", parent)
+    contact_us_action.triggered.connect(open_contact_us_window)
+    help_menu.addAction(contact_us_action)
+
     feedback_action = QtWidgets.QAction("Share feedback", parent)
-
-    def open_feedback():
-        webbrowser.open(FEEDBACK_LINK)
-
-    feedback_action.triggered.connect(open_feedback)
+    feedback_action.triggered.connect(open_feedback_window)
     help_menu.addAction(feedback_action)
 
     help_menu.addSeparator()
 
     about_action = QtWidgets.QAction("About", parent)
-    #about_action.triggered.connect(parent.select_folder)
+    about_action.triggered.connect(lambda: open_about_dialog(parent))
     help_menu.addAction(about_action)
 
 
