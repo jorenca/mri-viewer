@@ -31,7 +31,7 @@ def is_dcom_relevant(dcom: FileDataset) -> bool:
 def get_relevant_dicom_files(directory: str):
     """Get DICOM files from relevant subdirectories and check for Gd-enhanced lesions."""
     all_dcom_files = list(load_dicom_files(directory))
-    logger.info(f'Found {len(all_dcom_files)} potential DCOM files in {directory}')
+    logger.info(f'Found {len(all_dcom_files)} potential DICOM files in {directory}')
 
     processed_files_count = 0
 

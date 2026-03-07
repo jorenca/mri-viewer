@@ -55,11 +55,6 @@ class FolderViewer(QtWidgets.QMainWindow):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # Top: Controls
-        # self.select_button = QtWidgets.QPushButton("Select Folder")
-        # self.select_button.clicked.connect(self.select_folder)
-        # main_layout.addWidget(self.select_button)
-
         self.progress_dialog = None
 
         # Main content (list + optional image/side panel)
@@ -103,6 +98,16 @@ class FolderViewer(QtWidgets.QMainWindow):
         self.placeholder_widget.setAlignment(QtCore.Qt.AlignCenter)
         self.placeholder_widget.setStyleSheet("color: gray; font-size: 16px;")
         self.right_layout.addWidget(self.placeholder_widget)  # index 0
+
+        # Idle state display component (displayed when no project loaded)
+        self.idle_state_widget = QtWidgets.QWidget()
+        idle_state_layout = QtWidgets.QVBoxLayout(self.idle_state_widget)
+        idle_state_layout.setAlignment(QtCore.Qt.AlignCenter)
+        idle_state_button = QtWidgets.QPushButton("Open scan results folder")
+        idle_state_button.setStyleSheet("padding: 10px 20px")
+        idle_state_button.clicked.connect(lambda: self.select_folder())
+        idle_state_layout.addWidget(idle_state_button)
+        self.right_layout.addWidget(self.idle_state_widget)
 
         # 1. Loading widget
         self.loading_widget = QtWidgets.QWidget()
@@ -152,7 +157,7 @@ class FolderViewer(QtWidgets.QMainWindow):
         content_layout.addWidget(self.right_panel, stretch=4)
 
         # Set placeholder as the default visible widget
-        self.right_layout.setCurrentWidget(self.placeholder_widget)
+        self.update_right_panel(idle=True)
 
         # Internal
         self.scanner_thread = None
@@ -160,6 +165,23 @@ class FolderViewer(QtWidgets.QMainWindow):
         self.discovered_series: DiscoveredSeries = DiscoveredSeries()
 
         self.volume_cache = VolumeCache(on_error=self.on_volume_load_error)
+
+    def update_right_panel(
+            self,
+            idle: bool = False,
+            loading_series: bool = False,
+            view3d: bool = False
+    ):
+        if idle:
+            self.right_layout.setCurrentWidget(self.idle_state_widget)
+        elif loading_series:
+            self.right_layout.setCurrentWidget(self.loading_widget)
+        elif view3d:
+            self.right_layout.setCurrentWidget(self.napari_container)
+        else:
+            self.right_layout.setCurrentWidget(self.placeholder_widget)
+
+        QtWidgets.QApplication.processEvents()  # Ensure UI updates immediately
 
     def select_folder(self, folder=None):
         if not folder:
@@ -170,11 +192,12 @@ class FolderViewer(QtWidgets.QMainWindow):
 
         if folder:
             logger.info(f'Selected folder: {folder}')
-            self.populate_folder_contents(folder)
+            self.load_folder_contents(folder)
 
-    def populate_folder_contents(self, folder_path):
+    def load_folder_contents(self, folder_path):
         self.list_widget.clear()
         self.series_keys.clear()
+        self.update_right_panel()
 
         if self.progress_dialog:
             self.progress_dialog.close()
@@ -258,8 +281,7 @@ class FolderViewer(QtWidgets.QMainWindow):
 
     def on_item_clicked(self, item: QtWidgets.QListWidgetItem):
 
-        self.right_layout.setCurrentWidget(self.loading_widget)
-        QtWidgets.QApplication.processEvents()  # Ensure UI updates immediately
+        self.update_right_panel(loading_series=True)
 
         dcom, subsequence_number = item.data(QtCore.Qt.UserRole)
         if not dcom:
@@ -315,8 +337,9 @@ class FolderViewer(QtWidgets.QMainWindow):
         camera.angles = saved_camera_state['angles']
         camera.zoom = saved_camera_state['zoom']
 
-        self.right_layout.setCurrentWidget(self.napari_container)
+        self.update_right_panel(view3d=True)
 
     def on_volume_load_error(self, message):
         QtWidgets.QMessageBox.critical(self, "Volume Load Error", message)
-        self.right_layout.setCurrentWidget(self.placeholder_widget)
+        # TODO show error instead of empty placeholder
+        self.update_right_panel()
