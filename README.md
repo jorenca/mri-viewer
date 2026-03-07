@@ -11,5 +11,5 @@ poetry run jupyter notebook
 
 ## Run build
 ```bash
-./build-with-venv.ps1
+./build-executable.ps1
 ```

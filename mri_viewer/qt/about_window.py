@@ -1,11 +1,21 @@
-from importlib.metadata import metadata
+from importlib.metadata import metadata, PackageNotFoundError
 
 from qtpy import QtWidgets, QtGui, QtCore
 
+from mri_viewer.resources import resource_path
 from mri_viewer.qt.help import CONTACT_US_URL
 
 
-meta = metadata("mri_viewer")
+def get_app_version() -> str | None:
+    try:
+        meta = metadata("mri_viewer")
+        return meta["Version"]
+    except PackageNotFoundError:
+        try:
+            with open("version.txt", "r", encoding="utf-8") as f:
+                return f.read().strip()
+        except:
+            return None
 
 
 def open_about_dialog(parent):
@@ -15,7 +25,7 @@ def open_about_dialog(parent):
 
     layout = QtWidgets.QVBoxLayout(dialog)
 
-    pixmap = QtGui.QPixmap("splash.png")
+    pixmap = QtGui.QPixmap(str(resource_path("splash.png")))
     image_label = QtWidgets.QLabel()
     image_label.setPixmap(pixmap.scaled(300, 200, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
     image_label.setAlignment(QtCore.Qt.AlignCenter)
@@ -23,7 +33,7 @@ def open_about_dialog(parent):
 
     text = QtWidgets.QLabel(
         f"""
-        <h3>Version {meta["Version"]}</h3>
+        <h3>Version {get_app_version() or 'unknown'}</h3>
         <p>A lightweight viewer for exploring MRI volumes in 3D.</p>
 
         <p>

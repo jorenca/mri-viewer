@@ -6056,4 +6056,4 @@ test = ["coverage (>=7.10)", "hypothesis", "mypy", "numpydoc", "packaging", "pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.13, <4.0"
-content-hash = "194a64f100242e447f5f8eb5e94aae38460b9c240ad17c050f8c12b48c9a06bf"
+content-hash = "57d4cbc8a6f56ac88c82bc378ce176532378338bddc4caa18351fa5968f5192f"

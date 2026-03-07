@@ -1,15 +1,17 @@
 import sys
 
 from qtpy import QtWidgets, QtGui, QtCore
+from mri_viewer.resources import resource_path
 
 MAX_SPLASH_WINDOW_WIDTH = 600
 MAX_SPLASH_WINDOW_HEIGHT = 400
+
 
 if __name__ == "__main__":
 
     app = QtWidgets.QApplication(sys.argv)
 
-    pixmap = QtGui.QPixmap("splash.png")
+    pixmap = QtGui.QPixmap(str(resource_path("splash.png")))
     pixmap = pixmap.scaled(
         MAX_SPLASH_WINDOW_WIDTH,
         MAX_SPLASH_WINDOW_HEIGHT,

@@ -1,1 +1,0 @@
-pyinstaller --onefile --windowed --collect-all PySide6 main.py

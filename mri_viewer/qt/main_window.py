@@ -2,6 +2,7 @@ import logging
 
 from qtpy import QtWidgets, QtGui, QtCore
 
+from mri_viewer.resources import resource_path
 from mri_viewer.dicom.data import extract_dcom_study_date, extract_dcom_acquisition_date
 from mri_viewer.dicom.study_loader import is_dcom_relevant
 from mri_viewer.qt.folder_scanner import FolderScanner, DiscoveredSeries
@@ -41,6 +42,9 @@ class FolderViewer(QtWidgets.QMainWindow):
 
         self.setWindowTitle("MRI 3D Viewer")
         self.setGeometry(100, 100, 1200, 800)
+
+        icon = QtGui.QIcon(str(resource_path("icon.png")))
+        self.setWindowIcon(icon)
 
         menu_bar_widget(self)
 
