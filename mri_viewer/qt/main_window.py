@@ -1,10 +1,11 @@
 import logging
 
 from qtpy import QtWidgets, QtGui, QtCore
+from pydicom.dataset import FileDataset
 
 from mri_viewer.resources import resource_path
 from mri_viewer.dicom.data import extract_dcom_study_date, extract_dcom_acquisition_date
-from mri_viewer.dicom.study_loader import is_dcom_relevant
+from mri_viewer.dicom.filters import is_dcom_relevant, is_dcom_visualizable
 from mri_viewer.qt.folder_scanner import FolderScanner, DiscoveredSeries
 from mri_viewer.qt.scan_progress_dialog import ProgressDialog
 from mri_viewer.qt.volume_cache import VolumeCache
@@ -15,7 +16,7 @@ from mri_viewer.qt.status_bar import status_bar_widget
 logger = logging.getLogger(__name__)
 
 
-def calculate_dcom_list_index_score(dcom, subsequence: int) -> float:
+def calculate_dcom_list_index_score(dcom: FileDataset, subsequence: int) -> float:
     return dcom.SeriesNumber + (subsequence / 100) + (0 if is_dcom_relevant(dcom) else 1000)
 
 
@@ -221,10 +222,10 @@ class FolderViewer(QtWidgets.QMainWindow):
         self.scanner_thread.finished.connect(self.on_scan_finished)
         self.scanner_thread.start()
 
-    def add_item_sorted(self, dcom):
+    def add_item_sorted(self, dcom: FileDataset):
 
-        # if not is_dcom_relevant(dcom):
-        #     return
+        if not is_dcom_visualizable(dcom):
+            return
 
         series_dcoms = self.scanner_thread.discovered_series.get(dcom.SeriesNumber)
 
@@ -343,7 +344,10 @@ class FolderViewer(QtWidgets.QMainWindow):
 
         self.update_right_panel(view3d=True)
 
-    def on_volume_load_error(self, message):
-        QtWidgets.QMessageBox.critical(self, "Volume Load Error", message)
+    def on_volume_load_error(self, error: str):
+        logger.error("Encountered an error when loading volume: %s", error)
+
         # TODO show error instead of empty placeholder
         self.update_right_panel()
+        QtWidgets.QMessageBox.critical(self, "Volume Load Error", error)
+

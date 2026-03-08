@@ -49,6 +49,29 @@ def are_slices_inverted(ordered_dcoms: list[FileDataset]) -> bool:
     return (max(slice_delta, key=abs) > 0) != (max(normal, key=abs) > 0)
 
 
+def calculate_z_spacing(ordered_dcoms: list[FileDataset]) -> float | None:
+    if len(ordered_dcoms) == 0:
+        return None
+
+    if len(ordered_dcoms) < 2:  # fallback
+        if 'SliceThickness' not in ordered_dcoms[0]:
+            return None
+
+        thickness_str = ordered_dcoms[0].SliceThickness
+        return float(thickness_str) if thickness_str else None
+
+    # Z spacing from actual slice positions
+    z_positions_po = [
+        round(math.sqrt(sum(
+            abs(ordered_dcoms[slide_index].ImagePositionPatient[i] - ordered_dcoms[slide_index-1].ImagePositionPatient[i])**2
+            for i in range(3)
+        )), 3)
+        for slide_index in range(1, len(ordered_dcoms))
+    ]
+    z_spacing = st.mode(np.array([p for p in z_positions_po if p > 0.1])).mode
+    return z_spacing
+
+
 def slices_to_volume(ordered_dcoms: list[FileDataset]) -> tuple[np.ndarray, float, float, float]:
 
     if are_slices_inverted(ordered_dcoms):
@@ -64,19 +87,7 @@ def slices_to_volume(ordered_dcoms: list[FileDataset]) -> tuple[np.ndarray, floa
 
     # Pixel spacing in-plane
     x_spacing, y_spacing = map(float, ordered_dcoms[0].PixelSpacing)
-
-    # Z spacing from actual slice positions
-    if len(ordered_dcoms) < 2:
-        z_spacing = float(ordered_dcoms[0].SliceThickness)  # fallback
-    else:
-        z_positions_po = [
-            round(math.sqrt(sum(
-                abs(ordered_dcoms[slide_index].ImagePositionPatient[i] - ordered_dcoms[slide_index-1].ImagePositionPatient[i])**2
-                for i in range(3)
-            )), 3)
-            for slide_index in range(1, len(ordered_dcoms))
-        ]
-        z_spacing = st.mode(np.array([p for p in z_positions_po if p > 0.1])).mode
+    z_spacing = calculate_z_spacing(ordered_dcoms) or 1
 
     return volume, x_spacing, y_spacing, z_spacing
 

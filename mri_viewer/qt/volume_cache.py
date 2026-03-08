@@ -1,10 +1,14 @@
 from sys import getsizeof
 from collections import OrderedDict
+import logging
 
 import numpy as np
 from PyQt5.QtCore import QObject, pyqtSignal, QThread
 
 from mri_viewer.dicom.data import slices_to_volume, compute_rotation_matrix_from_iop
+
+
+logger = logging.getLogger(__name__)
 
 
 class VolumeLoaderWorker(QObject):
@@ -15,6 +19,7 @@ class VolumeLoaderWorker(QObject):
         super().__init__()
         self.sorted_dcoms = sorted_dcoms
         self.series_number = sorted_dcoms[0].SeriesNumber
+        self.series_description = self.sorted_dcoms[0].SeriesDescription
         self.subsequence = subsequence
 
         self.volume: np.ndarray | None = None
@@ -30,11 +35,12 @@ class VolumeLoaderWorker(QObject):
 
             self.finished.emit()
         except Exception as e:
+            logger.exception("Failed to load volume")
             self.error.emit(str(e))
 
 
 class VolumeCache:
-    def __init__(self, on_error, maxsize_mb: int = 512):
+    def __init__(self, on_error, maxsize_mb: int = 128):
         super().__init__()
         self.on_error = on_error
         self.maxsize_mb = maxsize_mb
@@ -43,17 +49,24 @@ class VolumeCache:
         self.volume_load_worker = None
         self.volume_cache: OrderedDict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = OrderedDict()
 
-    def get_cache_key(self, series_num: int, subsequence: int):
-        return f'{series_num} {subsequence}'
+    def get_cache_key(self, series_num: int, subsequence: int, series_description: str) -> str:
+        return f'{series_num}/{subsequence} {series_description}'
 
     def flush_old(self):
         # print(f'Current: {current_size} vs max {self.maxsize_mb}')
 
-        current_size = sum(getsizeof(volume) / 1024 / 1024 for volume, _, _ in self.volume_cache.values())
-        if current_size < self.maxsize_mb:
+        def obj_size_mb(obj):
+            return round(getsizeof(obj) / 1024 / 1024, 1)
+
+        cache_total_size = sum(obj_size_mb(volume) for volume, _, _ in self.volume_cache.values())
+        if cache_total_size < self.maxsize_mb:
             return
 
         oldest_key, _ = list(self.volume_cache.items())[0]
+        oldest_volume = self.volume_cache[oldest_key][0]
+        oldest_size = obj_size_mb(oldest_volume)
+        logger.info(f"Freeing {oldest_size}Mb from memory for old volume [{oldest_key}] (cache size {cache_total_size}Mb exceeds the {self.maxsize_mb}Mb limit)")
+
         del self.volume_cache[oldest_key]
         self.flush_old()
 
@@ -61,7 +74,7 @@ class VolumeCache:
         dcom = sorted_dcoms[0]
 
         # Save the selected sequence
-        cache_key = self.get_cache_key(dcom.SeriesNumber, subsequence_number)
+        cache_key = self.get_cache_key(dcom.SeriesNumber, subsequence_number, dcom.SeriesDescription)
         if cache_key in self.volume_cache:
             # print('cache hit', cache_key)
             volume, rotation_angles, spacing_scale = self.volume_cache[cache_key]
@@ -91,7 +104,8 @@ class VolumeCache:
 
             cache_key = self.get_cache_key(
                 self.volume_load_worker.series_number,
-                self.volume_load_worker.subsequence
+                self.volume_load_worker.subsequence,
+                self.volume_load_worker.series_description
             )
             self.volume_cache[cache_key] = (
                 self.volume_load_worker.volume,

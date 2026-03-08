@@ -2,7 +2,6 @@ from pathlib import Path
 import logging
 
 import pydicom
-from pydicom.dataset import FileDataset
 
 
 logging.basicConfig(level=logging.INFO)
@@ -16,16 +15,6 @@ def load_dicom_files(directory: str):
     for path in directory.rglob("*"):
         if path.is_file() and (path.suffix.lower() in (".dcm",  "")):
             yield path
-
-
-def is_dcom_relevant(dcom: FileDataset) -> bool:
-
-    series_name = dcom.SeriesDescription
-    series_number = dcom.SeriesNumber
-
-    return 'MPR' not in series_name.upper() and \
-           not ('locali' in series_name.lower() or 'scout' in series_name.lower()) and \
-           int(series_number) < 50
 
 
 def get_relevant_dicom_files(directory: str):
