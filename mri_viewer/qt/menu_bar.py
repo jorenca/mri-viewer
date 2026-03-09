@@ -1,11 +1,10 @@
 from qtpy import QtWidgets
 
-#from mri_viewer.qt.main_window import FolderViewer
 from mri_viewer.qt.help import open_feedback_window, open_contact_us_window
 from mri_viewer.qt.about_window import open_about_dialog
 
 
-def make_help_menu(parent, menubar):
+def make_help_menu(parent: QtWidgets.QMainWindow, menubar):
 
     help_menu = menubar.addMenu("Help")
 
@@ -24,16 +23,19 @@ def make_help_menu(parent, menubar):
     help_menu.addAction(about_action)
 
 
-def menu_bar_widget(parent):  # FolderViewer):
-    menubar = parent.menuBar()
+def menu_bar_widget(
+    window: QtWidgets.QMainWindow,
+    begin_view_folder_fn,
+):
+    menubar = window.menuBar()
 
     file_menu = menubar.addMenu("File")
 
-    open_action = QtWidgets.QAction("Open scan results folder", parent)
-    open_action.triggered.connect(parent.select_folder)
+    open_action = QtWidgets.QAction("Open scan results folder", window)
+    open_action.triggered.connect(begin_view_folder_fn)
 
-    exit_action = QtWidgets.QAction("Exit", parent)
-    exit_action.triggered.connect(parent.close)
+    exit_action = QtWidgets.QAction("Exit", window)
+    exit_action.triggered.connect(window.close)
 
     file_menu.addAction(open_action)
     file_menu.addSeparator()
@@ -42,6 +44,6 @@ def menu_bar_widget(parent):  # FolderViewer):
     # Configure menu
     #configure_menu = menubar.addMenu("Configure")
 
-    make_help_menu(parent, menubar)
+    make_help_menu(window, menubar)
 
     return menubar

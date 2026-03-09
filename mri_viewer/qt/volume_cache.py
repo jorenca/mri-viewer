@@ -122,3 +122,6 @@ class VolumeCache:
             self.flush_old()
 
         return on_complete_fn
+
+    def clear(self):
+        self.volume_cache.clear()
