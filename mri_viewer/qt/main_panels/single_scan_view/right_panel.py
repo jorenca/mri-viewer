@@ -47,10 +47,7 @@ def create_napari_viewer_widget():
 
 
 class RightPanel:
-    def __init__(
-        self,
-        select_folder_fn,
-    ):
+    def __init__(self):
         # Create stacked layout container for right panel
         self.widget = QtWidgets.QWidget()
         self.layout = QtWidgets.QStackedLayout(self.widget)
@@ -59,17 +56,7 @@ class RightPanel:
         self.placeholder_widget = QtWidgets.QLabel("🛈 Select a sequence on the left to view 3D image")
         self.placeholder_widget.setAlignment(QtCore.Qt.AlignCenter)
         self.placeholder_widget.setStyleSheet("color: gray; font-size: 16px;")
-        self.layout.addWidget(self.placeholder_widget)  # index 0
-
-        # Idle state display component (displayed when no project loaded)
-        self.idle_state_widget = QtWidgets.QWidget()
-        idle_state_layout = QtWidgets.QVBoxLayout(self.idle_state_widget)
-        idle_state_layout.setAlignment(QtCore.Qt.AlignCenter)
-        idle_state_button = QtWidgets.QPushButton("Open scan results folder")
-        idle_state_button.setStyleSheet("padding: 10px 20px")
-        idle_state_button.clicked.connect(select_folder_fn)
-        idle_state_layout.addWidget(idle_state_button)
-        self.layout.addWidget(self.idle_state_widget)
+        self.layout.addWidget(self.placeholder_widget)
 
         # Loading widget
         self.loading_widget = create_loading_widget()
@@ -81,6 +68,12 @@ class RightPanel:
         self.napari_viewer = napari_viewer
         self.napari_container = napari_container
 
+        # Error state display component (displayed when error encountered)
+        # self.error_state_widget = QtWidgets.QLabel("Error")
+        # self.error_state_widget.setAlignment(QtCore.Qt.AlignCenter)
+        # self.error_state_widget.setStyleSheet("color: red; font-weight: bold; font-size: 16px;")
+        # self.layout.addWidget(self.error_state_widget)
+
         self.show_subpanel(idle=True)
 
     def show_subpanel(
@@ -90,7 +83,7 @@ class RightPanel:
             view3d: bool = False
     ):
         if idle:
-            self.layout.setCurrentWidget(self.idle_state_widget)
+            self.layout.setCurrentWidget(self.placeholder_widget)
         elif loading_series:
             self.layout.setCurrentWidget(self.loading_widget)
         elif view3d:

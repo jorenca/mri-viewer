@@ -53,13 +53,11 @@ def create_left_panel(
     return left_layout, list_widget, details_panel
 
 
-
-
 class SingleScanView:
     def __init__(self, parent_widget: QtWidgets.QWidget | None = None):
         self.parent_widget = parent_widget
-
-        self.content_layout = QtWidgets.QHBoxLayout()
+        self.widget = QtWidgets.QWidget()
+        self.content_layout = QtWidgets.QHBoxLayout(self.widget)
 
         # Left side: list + info
         left_layout, list_widget, details_panel = create_left_panel(
@@ -69,9 +67,7 @@ class SingleScanView:
         self.details_panel = details_panel
         self.content_layout.addLayout(left_layout, stretch=2)
 
-        self.right_panel = RightPanel(
-            lambda: self.select_folder()
-        )
+        self.right_panel = RightPanel()
         self.content_layout.addWidget(self.right_panel.widget, stretch=4)
         # Set placeholder as the default visible widget
 
@@ -83,20 +79,6 @@ class SingleScanView:
 
         self.discovered_series: DiscoveredSeries = DiscoveredSeries()
         self.volume_cache = VolumeCache(on_error=self.on_volume_load_error)
-
-    def select_folder(self, folder=None) -> None:
-        if not folder:
-            folder = QtWidgets.QFileDialog.getExistingDirectory(
-                self.parent_widget, "Select a Folder", "",
-                QtWidgets.QFileDialog.ShowDirsOnly | QtWidgets.QFileDialog.DontResolveSymlinks
-            )
-
-        if not folder:
-            return
-
-        logger.info(f'Selected scan folder to open: {folder}')
-
-        self.load_folder_contents(folder)
 
     def load_folder_contents(self, folder_path: str):
         self.list_widget.clear()
