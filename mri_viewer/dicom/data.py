@@ -1,10 +1,15 @@
 from datetime import datetime
 import math
+import logging
+from collections import Counter
 
 import numpy as np
 from scipy import stats as st
 from pydicom.dataset import FileDataset
 from scipy.spatial.transform import Rotation as R
+
+
+logger = logging.getLogger(__name__)
 
 
 def extract_dcom_datetime(dcom_datetime: str) -> datetime:
@@ -78,8 +83,19 @@ def slices_to_volume(ordered_dcoms: list[FileDataset]) -> tuple[np.ndarray, floa
         ordered_dcoms = list(reversed(ordered_dcoms))
 
     ordered_slices = [d.pixel_array for d in ordered_dcoms]
-    slice_list_normalized = global_normalize_pixel_data(ordered_slices)
 
+    shapes = [s.shape for s in ordered_slices]
+    shape_counts = Counter(shapes)
+    # Get the shape that appears most frequently
+    # .most_common(1) returns [((rows, cols), count)]
+    most_common_shape = shape_counts.most_common(1)[0][0]
+
+    original_count = len(ordered_slices)
+    ordered_slices = [s for s in ordered_slices if s.shape == most_common_shape]
+    if len(ordered_slices) < original_count:
+        logger.warning(f"Dropped {original_count - len(ordered_slices)} slices with inconsistent shapes.")
+
+    slice_list_normalized = global_normalize_pixel_data(ordered_slices)
     volume = np.stack(slice_list_normalized, axis=0).astype(np.float16)
 
     # Ensure volume shape is [Z, Y, X]

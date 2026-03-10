@@ -58,6 +58,8 @@ class SingleScanView:
         self.parent_widget = parent_widget
         self.widget = QtWidgets.QWidget()
         self.content_layout = QtWidgets.QHBoxLayout(self.widget)
+        self.content_layout.setContentsMargins(4, 0, 4, 0)
+        self.content_layout.setSpacing(4)
 
         # Left side: list + info
         left_layout, list_widget, details_panel = create_left_panel(

@@ -7,7 +7,7 @@ from mri_viewer.resources import resource_path
 from mri_viewer.qt.menu_bar import menu_bar_widget
 from mri_viewer.qt.status_bar import status_bar_widget
 from mri_viewer.qt.main_panels.single_scan_view.single_scan_view import SingleScanView
-from mri_viewer.qt.main_panels.welcome_view import WelcomeView
+from mri_viewer.qt.main_panels.welcome_view.welcome_view import WelcomeView
 
 
 logger = logging.getLogger(__name__)
